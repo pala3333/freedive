@@ -117,6 +117,7 @@ class PlannerReplyTest {
         assertEquals(2, messages.length())
         val system = messages.getJSONObject(0)
         assertEquals("system", system.getString("role"))
+        assertTrue(system.getString("content").contains(DEFAULT_CONVERSATION_INSTRUCTIONS))
         assertFalse(system.getString("content").contains(injected))
         val user = messages.getJSONObject(1)
         assertEquals("user", user.getString("role"))
@@ -132,11 +133,11 @@ class PlannerReplyTest {
             val prompt = messages.getJSONObject(0).getString("content")
             assertFalse(prompt.contains("Browse"))
             assertFalse(prompt.contains("Glass Beach"))
-            return prompt.lineSequence().last()
+            return prompt
         }
-        assertEquals("""[{"tap":"<label>"}]""", format("Tap Browse"))
-        assertEquals("""[{"tap":"<label>"},{"type":"<label>","text":"<text>"}]""",
-            format("Tap Browse then type “Glass Beach” into “Song”"))
+        assertTrue(format("Tap Browse").contains("""[{"tap":"<label>"}]"""))
+        assertTrue(format("Tap Browse then type “Glass Beach” into “Song”")
+            .contains("""[{"tap":"<label>"},{"type":"<label>","text":"<text>"}]"""))
     }
 
     @Test fun semanticPromptsExposeOnlyTheRequestedActionWithEitherTemplate() {
@@ -149,7 +150,7 @@ class PlannerReplyTest {
             val messages = JSONObject(request.decodeToString()).getJSONArray("messages")
             assertEquals(2, messages.length())
             val prompt = messages.getJSONObject(0).getString("content")
-            assertEquals("""[{"$action":"<label>"}]""", prompt.lineSequence().last())
+            assertTrue(prompt.contains("""[{"$action":"<label>"}]"""))
             assertFalse(prompt.contains("Browse"))
             assertFalse(prompt.contains("Filter"))
             assertFalse(prompt.contains(goal))

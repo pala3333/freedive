@@ -98,7 +98,7 @@ internal fun plannerMessages(goal: String, labels: List<String>, noThinking: Boo
         noThinking && (parseCommand(goal) as? Command.Launch)?.destination is Destination -> guidedDestinations
         else -> destinationsOnly
     }
-    message("system", prompt)
+    message("system", withDefaultConversationInstructions(prompt))
     if (noThinking && description == null) {
         // Small Qwen3 models follow the response format better with complete turns.
         request("Do not open settings")

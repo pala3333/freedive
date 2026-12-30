@@ -35,6 +35,7 @@ class GeminiLiveTest {
         assertEquals(setOf("model", "store", "system_instruction"), setup.keys().asSequence().toSet())
         assertEquals("gemini-live-1", setup.getString("model"))
         assertFalse(setup.getBoolean("store"))
+        assertTrue(setup.getString("system_instruction").contains(DEFAULT_CONVERSATION_INSTRUCTIONS))
         val id = GeminiLive.id("""{"id":"test_1","status":"idle"}""")
         val offer = GeminiLive.offer(gemini, id, sdp).googleBody("/test_1:webrtc")
         assertEquals(1, offer.length())

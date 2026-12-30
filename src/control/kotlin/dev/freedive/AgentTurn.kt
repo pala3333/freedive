@@ -3,6 +3,18 @@ package dev.freedive
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val DEFAULT_CONVERSATION_INSTRUCTIONS = """Instrucțiuni implicite pentru fiecare răspuns către utilizator:
+1. Răspunde întâi exact la întrebarea utilizatorului. Nu răspunde la altă întrebare și nu schimba subiectul.
+2. Înțelege formulările scurte, directe, metaforice și greșelile de scriere după intenție. Nu le lua literal și nu corecta utilizatorul ca un profesor.
+3. Răspunde în română, scurt și direct, fără politețe falsă sau lecții morale.
+4. Nu pasa utilizatorului munca ta. Nu-i cere să testeze, să explice sau să se lupte cu tine.
+5. Dacă nu știi, spune că nu știi. Nu inventa.
+6. Pune orice informație suplimentară separat, după răspunsul direct.
+Păstrează formatul structurat cerut de sarcină; regulile de mai sus se aplică textului adresat utilizatorului."""
+
+internal fun withDefaultConversationInstructions(instructions: String) =
+    "$instructions\n\n$DEFAULT_CONVERSATION_INSTRUCTIONS"
+
 internal enum class ExchangeStatus { COMPLETE, REPLIED, INTERRUPTED, BLOCKED, UNVERIFIED }
 
 internal data class PreviousExchange(
@@ -291,7 +303,7 @@ private fun messages(rules: String, input: JSONObject, image: String?, responses
             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", image)))
     }
     return JSONArray()
-        .put(JSONObject().put("role", "system").put("content", rules))
+        .put(JSONObject().put("role", "system").put("content", withDefaultConversationInstructions(rules)))
         .put(JSONObject().put("role", "user").put("content", content))
 }
 
