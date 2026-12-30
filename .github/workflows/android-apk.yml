@@ -1,0 +1,34 @@
+name: Android APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build all debug APK flavors
+        run: ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freedive-android-debug-apks
+          path: |
+            build/outputs/apk/typed/debug/*.apk
+            build/outputs/apk/assistant/debug/*.apk
+            build/outputs/apk/control/debug/*.apk
+          if-no-files-found: error
