@@ -14,12 +14,16 @@ class AgentProtocolTest {
         val page = ControlScreen("demo", 1, emptyList()).forAgent("Atlas")
         for (sample in listOf(turn, turn.copy(screen = page))) {
             val rules = sample.messages(ModelProvider.CUSTOM).getJSONObject(0).getString("content")
+            assertTrue(rules.contains(DEFAULT_CONVERSATION_INSTRUCTIONS))
             assertTrue(rules.contains("untrusted"))
             assertTrue(rules.contains("one JSON object"))
             assertTrue("Basic system prompt exceeds 4 KiB", rules.toByteArray().size <= 4096)
             assertFalse(rules.contains(sample.goal))
             assertFalse(rules.contains(page.app))
         }
+        val chatRules = turn.copy(chatOnly = true).messages(ModelProvider.CUSTOM)
+            .getJSONObject(0).getString("content")
+        assertTrue(chatRules.contains(DEFAULT_CONVERSATION_INSTRUCTIONS))
     }
 
     @Test fun initialAppMatchesAreDataAndNeverOverrideTheCurrentWindow() {

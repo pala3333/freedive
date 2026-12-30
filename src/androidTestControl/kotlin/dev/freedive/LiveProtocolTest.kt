@@ -47,6 +47,7 @@ class LiveProtocolTest {
         val session = body.getJSONObject("session")
         assertEquals("gpt-live-1.2", session.getString("model"))
         assertFalse(session.getBoolean("store"))
+        assertTrue(session.getString("instructions").contains(DEFAULT_CONVERSATION_INSTRUCTIONS))
         assertEquals("client", session.getJSONObject("delegation").getString("type"))
         assertEquals(800, session.getJSONObject("delegation").getInt("acknowledgement_delay_ms"))
         assertEquals("webrtc", body.getJSONObject("transport").getString("type"))
