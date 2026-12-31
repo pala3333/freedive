@@ -30,7 +30,7 @@ class PipDisplayJourneyTest : SessionFixture(classic = false) {
     @Test fun worksAcrossDisplaysAndHandsTheAppBackOnlyWhenAsked() = withSearchFixture {
         val prior = context.pipWorkspace
         val preferences = context.getSharedPreferences("freedive.chat", Context.MODE_PRIVATE)
-        val chatOnly = preferences.getBoolean("chatOnly", false)
+        val chatOnly = preferences.getBoolean("chatOnly", true)
         val host = inst.startActivitySync(Intent(context, ControlActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         val goal = "Search Meadow Index for juniper"
