@@ -1,5 +1,6 @@
 package dev.freedive
 
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -109,7 +110,12 @@ internal enum class PlannerError {
     INVALID_INPUT, REFUSED, EXPIRED_IMAGE, CANCELLED, TIMEOUT, NETWORK, HTTP, INVALID_REPLY, PHONE_UNAVAILABLE,
     SIGN_IN, KEY, LIMIT, TEMPORARY, RESTRICTED, PROVIDER_REFUSED, INPUT_LIMIT, OUTPUT_LIMIT
 }
-internal class ProviderFailure(val reason: PlannerError) : IllegalStateException()
+internal data class ProviderDiagnostic(val status: Int, val message: String) {
+    fun display() = "HTTP $status: $message"
+}
+internal class ProviderFailure(
+    val reason: PlannerError, val diagnostic: ProviderDiagnostic? = null
+) : IllegalStateException()
 internal data class ModelCatalog(val models: List<ListedModel> = emptyList(), val error: PlannerError? = null)
 internal data class PlannerUsage(val promptTokens: Int, val completionTokens: Int)
 
@@ -164,6 +170,34 @@ private fun providerError(status: Int, stream: InputStream?, account: Boolean): 
     return providerError(status, code, account, error?.optJSONObject("metadata")?.optString("reason"))
 }
 
+internal fun providerFailure(
+    status: Int, response: String, account: Boolean, credential: String = ""
+): ProviderFailure {
+    val json = try {
+        checkedObject(response)
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: org.json.JSONException) {
+        null
+    }
+    val error = json?.optJSONObject("error")
+    val code = error?.optString("code") ?: json?.opt("error") as? String
+    val reason = error?.optJSONObject("metadata")?.optString("reason")
+    val message = error?.optString("message")?.takeIf(String::isNotBlank)
+        ?: json?.optString("message")?.takeIf(String::isNotBlank)
+        ?: json?.opt("error") as? String
+        ?: response.trim().takeIf(String::isNotBlank)
+        ?: "No error message returned."
+    val redacted = if (credential.isEmpty()) message else message.replace(credential, "[redacted]")
+    val safeMessage = redacted.replace(Regex("""[\p{Cntrl}\s]+"""), " ").take(2000)
+    return ProviderFailure(
+        providerError(status, code, account, reason),
+        ProviderDiagnostic(status, safeMessage)
+    )
+}
+
 internal fun InputStream.boundedBytes(limit: Int, cancelled: () -> Boolean = { false }): ByteArray? {
     val buffer = ByteArrayOutputStream()
     val chunk = ByteArray(8192)
@@ -182,7 +216,8 @@ internal class PlannerResult(
     val error: PlannerError? = null,
     val action: AgentAction? = null,
     val objective: AgentObjective? = null,
-    val pip: PipProposal? = null
+    val pip: PipProposal? = null,
+    val providerDiagnostic: ProviderDiagnostic? = null
 )
 
 internal fun String.isVisibleValue(limit: Int): Boolean {
@@ -298,37 +333,37 @@ internal class PlannerClient(
         goal: String, shared: List<String>, turn: AgentTurn?, delta: ((String) -> Unit)? = null
     ): PlannerResult {
         val budget = if (turn?.allowsDrawing == true) DRAW_TIMEOUT_MS else TIMEOUT_MS
-        return execute(budget, { PlannerResult(error = it) }) {
+        return execute(budget, { error, diagnostic -> PlannerResult(error = error, providerDiagnostic = diagnostic) }) {
             if (phoneJob != null) phonePlan(transport, phoneJob, goal, shared, turn, delta)
             else request(requireNotNull(config.endpoint), goal, shared, turn, delta)
         }
     }
 
-    private fun <T> execute(budget: Int, failed: (PlannerError) -> T, work: () -> T): T {
-        stopped.get()?.let { return failed(it) }
-        if (!transport.begin(this)) return failed(PlannerError.CANCELLED)
+    private fun <T> execute(budget: Int, failed: (PlannerError, ProviderDiagnostic?) -> T, work: () -> T): T {
+        stopped.get()?.let { return failed(it, null) }
+        if (!transport.begin(this)) return failed(PlannerError.CANCELLED, null)
         val timeout = deadline(budget)
         val result = try {
             work()
         } catch (_: PlanPermissionMissing) {
-            failed(PlannerError.SIGN_IN)
+            failed(PlannerError.SIGN_IN, null)
         } catch (failure: ProviderFailure) {
-            failed(failure.reason)
+            failed(failure.reason, failure.diagnostic)
         } catch (_: SocketTimeoutException) {
-            failed(PlannerError.TIMEOUT)
+            failed(PlannerError.TIMEOUT, null)
         } catch (_: IOException) {
-            failed(PlannerError.NETWORK)
+            failed(PlannerError.NETWORK, null)
         } catch (_: org.json.JSONException) {
-            failed(PlannerError.INVALID_REPLY)
+            failed(PlannerError.INVALID_REPLY, null)
         } catch (_: RuntimeException) {
-            failed(PlannerError.INVALID_REPLY)
+            failed(PlannerError.INVALID_REPLY, null)
         } finally {
             timeout.cancel(false)
             active.set(null)
             transport.end(this)
             if (session == null) transport.close()
         }
-        return stopped.get()?.let(failed) ?: result
+        return stopped.get()?.let { failed(it, null) } ?: result
     }
 
     private fun deadline(ms: Int) = deadlines.schedule({
@@ -341,7 +376,7 @@ internal class PlannerClient(
     fun listModels(): ModelCatalog {
         val endpoint = config.modelsEndpoint ?: return ModelCatalog(error = PlannerError.INVALID_INPUT)
         if (!started.compareAndSet(false, true)) return ModelCatalog(error = PlannerError.INVALID_INPUT)
-        return execute(TIMEOUT_MS, { ModelCatalog(error = it) }) {
+        return execute(TIMEOUT_MS, { error, _ -> ModelCatalog(error = error) }) {
             val request = requestBuilder(endpoint, streaming = false)
             if (config.provider == ModelProvider.ANTHROPIC) request.header("anthropic-version", "2023-06-01")
             fetch(request.build()) { response ->
@@ -373,7 +408,10 @@ internal class PlannerClient(
         stopped.get()?.let { throw ProviderFailure(it) }
         return call.execute().use { response ->
             if (response.code != 200) {
-                throw ProviderFailure(providerError(response.code, response.body.byteStream(), config.account != null))
+                val body = response.body.byteStream().boundedBytes(16 * 1024)?.decodeToString().orEmpty()
+                val failure = providerFailure(response.code, body, config.account != null, config.token)
+                failure.diagnostic?.let { Log.e("Freedive.Model", it.display()) }
+                throw failure
             }
             consume(response)
         }
@@ -401,7 +439,8 @@ internal class PlannerClient(
         val limit = if (turn?.frame != null) 768 else if (turn != null) 64 else 24
         if (body.size > limit * 1024) return PlannerResult(error = PlannerError.INPUT_LIMIT)
         val mode = config.responsesMode
-        val streaming = if (mode == null) turn != null else mode == ResponsesMode.STREAM
+        val streaming = if (mode == null) turn != null && config.provider != ModelProvider.GEMINI
+            else mode == ResponsesMode.STREAM
         val request = requestBuilder(endpoint, streaming).post(body.requestBody(turn?.frame)).build()
         // Refreshing an account credential can outlive the queued screenshot.
         if (turn?.frame?.fresh() == false) return PlannerResult(error = PlannerError.EXPIRED_IMAGE)

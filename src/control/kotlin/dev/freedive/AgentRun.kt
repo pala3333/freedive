@@ -964,7 +964,10 @@ internal class AgentRun(
                 }
                 retry("Return just one supported JSON object. $correction", R.string.agent_format)
             }
-            result.action == null -> fail(result.problem() ?: R.string.agent_format)
+            result.action == null -> {
+                val diagnostic = result.providerDiagnostic?.display()
+                if (diagnostic != null) fail(diagnostic) else fail(result.problem() ?: R.string.agent_format)
+            }
             result.action is AgentAction.Navigate && result.action.key == SystemNavigation.HIDE_KEYBOARD &&
                 result.action.follow && !turn.keyboard && !journal.progress.requestsNavigation(result.action.key) ->
                 retry("The keyboard was not visible in that observation. Check the current screen.", R.string.agent_focus)
@@ -2978,6 +2981,11 @@ internal class AgentRun(
     private fun fail(id: Int) {
         if (active && BuildConfig.DEBUG) PipTiming.mark("stop_" + service.resources.getResourceEntryName(id))
         finish(text(id), PipMood.ERROR)
+    }
+
+    private fun fail(message: String) {
+        if (active && BuildConfig.DEBUG) PipTiming.mark("stop_provider_http")
+        finish(message, PipMood.ERROR)
     }
 
     private fun finish(

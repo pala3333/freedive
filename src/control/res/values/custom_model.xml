@@ -11,7 +11,10 @@
     <string name="model_live_ready">To stream as you speak, open Settings › Screen sharing after saving. Choose screen text or screenshots, then select Live mode.</string>
     <string name="model_key">API key · optional</string>
     <string name="model_key_hint">Paste API key</string>
-    <string name="model_memory">Your key stays in memory for this session and goes only to this server.</string>
+    <string name="model_memory">Your key and model are encrypted on this phone. Only the key is sent to this server.</string>
+    <string name="model_forget_key">Delete saved key</string>
+    <string name="model_forget_key_confirm">Delete the API key saved on this phone? The active model session will also stop.</string>
+    <string name="model_save_failed">Could not encrypt and save this model on the phone.</string>
     <string name="model_rates">Optional cost estimate</string>
     <string name="model_rate_hint">USD per million tokens. Enter both rates or leave both blank.</string>
     <string name="model_in">Input</string>
@@ -44,6 +47,7 @@
     <item type="id" name="model_url" />
     <item type="id" name="model_id" />
     <item type="id" name="model_token" />
+    <item type="id" name="model_forget_key" />
     <item type="id" name="model_short" />
     <string name="model_no_thinking">Disable thinking on servers that support this option</string>
     <item type="id" name="model_input_rate" />
