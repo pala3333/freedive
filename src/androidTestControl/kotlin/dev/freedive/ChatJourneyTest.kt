@@ -20,7 +20,7 @@ import org.junit.Test
 class ChatJourneyTest : SessionFixture(classic = false) {
     @Test fun dictationPreservesTheDraftAndWaitsForSend() {
         val settings = context.getSharedPreferences("freedive.chat", Context.MODE_PRIVATE)
-        val before = settings.getBoolean("chatOnly", false)
+        val before = settings.getBoolean("chatOnly", true)
         val host = inst.afterPipSetup(inst.startActivitySync(Intent(context, ControlActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))) as ControlActivity
         val inputs = LinkedBlockingQueue<VoiceInput.Listener>()
@@ -197,7 +197,7 @@ class ChatJourneyTest : SessionFixture(classic = false) {
 
     @Test fun followUpHistoryAndTemporaryModeStaySeparateFromPhoneControl() {
         val settings = context.getSharedPreferences("freedive.chat", Context.MODE_PRIVATE)
-        val before = settings.getBoolean("chatOnly", false)
+        val before = settings.getBoolean("chatOnly", true)
         val host = inst.startActivitySync(Intent(context, ControlActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         host.awaitCommandFocus()
@@ -264,7 +264,7 @@ class ChatJourneyTest : SessionFixture(classic = false) {
 
     @Test fun watchReturnsTheVerifiedSearchToItsConversation() = withSearchFixture {
         val prefs = context.getSharedPreferences("freedive.chat", Context.MODE_PRIVATE)
-        val before = prefs.getBoolean("chatOnly", false)
+        val before = prefs.getBoolean("chatOnly", true)
         val workspace = context.pipWorkspace
         val launch = Intent(context, ControlActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

@@ -53,6 +53,24 @@ jobs:
               test -z "$actual"
             fi
           done
+      - name: Name Control and Assist APKs
+        run: |
+          control_apk="$(find build/outputs/apk/control/debug -name '*.apk' -print -quit)"
+          assistant_apk="$(find build/outputs/apk/assistant/debug -name '*.apk' -print -quit)"
+          test -n "$control_apk"
+          test -n "$assistant_apk"
+          cp "$control_apk" Freedive-Control.apk
+          cp "$assistant_apk" Freedive-Assist.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Freedive-Control
+          path: Freedive-Control.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Freedive-Assist
+          path: Freedive-Assist.apk
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: freedive-debug

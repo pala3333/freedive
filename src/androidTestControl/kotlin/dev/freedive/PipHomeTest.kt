@@ -2,6 +2,7 @@ package dev.freedive
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -90,6 +91,22 @@ class PipHomeTest {
             checkSend(true)
             field.text.clear()
             checkSend(false)
+        }
+    }
+
+    @Test fun controlStartsInChatWithAVisibleModelAiButton() {
+        val settings = context.getSharedPreferences("freedive.chat", Context.MODE_PRIVATE)
+        val before = settings.getBoolean("chatOnly", true)
+        try {
+            settings.edit().putBoolean("chatOnly", true).commit()
+            open(Intent(context, ControlActivity::class.java)) {
+                assertEquals(getString(R.string.control_ai_model),
+                    findViewById<TextView>(R.id.control_model).text)
+                assertEquals(getString(R.string.chat_text_prompt),
+                    findViewById<EditText>(R.id.model_prompt).hint)
+            }
+        } finally {
+            settings.edit().putBoolean("chatOnly", before).commit()
         }
     }
 

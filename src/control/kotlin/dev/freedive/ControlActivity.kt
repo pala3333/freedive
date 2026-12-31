@@ -47,7 +47,7 @@ class ControlActivity : Activity() {
     private var dictating: LocalVoice? = null
     private var dark = false
     private val mode get() = when {
-        chatSettings.getBoolean("chatOnly", false) -> ChatMode.TEXT
+        chatSettings.getBoolean("chatOnly", true) -> ChatMode.TEXT
         pipWorkspace == PipWorkspace.BACKGROUND -> ChatMode.BACKGROUND
         else -> ChatMode.WATCH
     }
@@ -277,11 +277,11 @@ class ControlActivity : Activity() {
         toggle.setCompoundDrawablesRelativeWithIntrinsicBounds(
             ContextCompat.getDrawable(this, icon)?.mutate()?.apply { setTint(toggle.currentTextColor) }, null, null, null)
         setup.text = when {
-            session == null && compact -> getText(R.string.pip_model)
-            session == null && chat -> getText(R.string.control_name)
-            session == null -> getText(R.string.chat_ask_model)
-            session.config.phone -> getText(R.string.provider_phone)
-            else -> session.config.model
+            session == null -> getText(R.string.control_ai_model)
+            session.config.phone -> getString(R.string.control_ai_model_ready,
+                getString(R.string.control_ai_model), getString(R.string.provider_phone))
+            else -> getString(R.string.control_ai_model_ready,
+                getString(R.string.control_ai_model), session.config.model)
         }
         setup.contentDescription = if (session == null) getString(R.string.control_model_setup) else session.description(this)
         val sharing = when {
