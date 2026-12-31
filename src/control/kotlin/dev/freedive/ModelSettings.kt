@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.doOnLayout
@@ -27,6 +28,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.security.GeneralSecurityException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
@@ -174,6 +176,9 @@ internal class ModelSession(
 internal fun PlannerResult.problem(): Int? =
     error?.messageId() ?: if (steps.isEmpty() && action == null) R.string.model_declined else null
 
+internal fun defaultPlannerModel(provider: ModelProvider) =
+    if (provider == ModelProvider.GEMINI) "gemini-2.5-flash-lite" else ""
+
 private fun PlannerError.messageId(): Int = when (this) {
     PlannerError.REFUSED -> R.string.model_refused
     PlannerError.EXPIRED_IMAGE -> R.string.agent_focus
@@ -215,6 +220,7 @@ class ModelSettings : PipSettingsPage() {
     @Volatile private var listener: BrowserSignIn? = null
     private var onReturn: (() -> Unit)? = null
     private var resumed = false
+    private val savedModels by lazy { ModelConfigurationStore(this) }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -308,6 +314,7 @@ class ModelSettings : PipSettingsPage() {
                 setOnClickListener {
                     agentScreenAccess = false
                     ModelSession.current = null
+                    savedModels.clear()
                     finish()
                 }
             }
@@ -370,13 +377,15 @@ class ModelSettings : PipSettingsPage() {
 
             val custom = provider == ModelProvider.CUSTOM
             val livePlanner = provider == ModelProvider.OPENAI && intent.action == LiveSettings.CHOOSE_PLANNER
+            val saved = savedModels.load()?.takeIf { it.config.provider == provider && !livePlanner }
             val initial = previous?.takeUnless { livePlanner && it.config.isRealtime }
+                ?: saved?.let { ModelSession(it.config, it.rates) }
             val url = field(R.string.model_url_hint, R.id.model_url).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setText(previous?.config?.baseUrl ?: provider.url)
+                setText(initial?.config?.baseUrl ?: provider.url)
             }
             val name = field(R.string.model_id_hint, R.id.model_id).apply {
-                setText(initial?.config?.model.orEmpty())
+                setText(initial?.config?.model ?: defaultPlannerModel(provider))
             }
             val noThinking = check(R.string.model_no_thinking, R.id.model_short).apply {
                 isChecked = initial?.config?.noThinking == true
@@ -384,7 +393,31 @@ class ModelSettings : PipSettingsPage() {
             val key = field(R.string.model_key_hint, R.id.model_token).apply {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 typeface = font
-                setText(previous?.config?.token.orEmpty())
+                setText(initial?.config?.token.orEmpty())
+            }
+            val forgetKey = button(R.string.model_forget_key, R.id.model_forget_key, rose).apply {
+                isGone = !savedModels.hasSavedKey(provider)
+                setOnClickListener {
+                    val storedToken = savedModels.load()?.takeIf { it.config.provider == provider }?.config?.token
+                    if (storedToken.isNullOrEmpty()) {
+                        isGone = true
+                        return@setOnClickListener
+                    }
+                    AlertDialog.Builder(this@ModelSettings)
+                        .setMessage(R.string.model_forget_key_confirm)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.model_forget_key) { _, _ ->
+                            savedModels.clearSavedKey(provider)
+                            key.text.clear()
+                            val current = ModelSession.current
+                            if (current?.config?.provider == provider && current.config.token == storedToken) {
+                                agentScreenAccess = false
+                                ModelSession.current = null
+                            }
+                            isGone = true
+                        }
+                        .show()
+                }
             }
             fun price(hint: Int, id: Int, default: BigDecimal?) = field(hint, id).apply {
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -518,6 +551,19 @@ class ModelSettings : PipSettingsPage() {
                     } else if (!blank() && rates == null) {
                         note.setText(R.string.model_bad_rates)
                     } else {
+                        if (provider.requiresKey || config.token.isNotEmpty()) {
+                            try {
+                                savedModels.save(config, rates)
+                            } catch (failure: GeneralSecurityException) {
+                                Log.e("Freedive.Model", "Could not securely save model configuration.", failure)
+                                note.setText(R.string.model_save_failed)
+                                return@setOnClickListener
+                            } catch (failure: IllegalStateException) {
+                                Log.e("Freedive.Model", "Could not securely save model configuration.", failure)
+                                note.setText(R.string.model_save_failed)
+                                return@setOnClickListener
+                            }
+                        } else savedModels.clear()
                         ModelSession.current = ModelSession(config, rates)
                         key.text.clear()
                         finish()
@@ -559,6 +605,7 @@ class ModelSettings : PipSettingsPage() {
                     section(if (custom) R.string.model_key else R.string.model_with_key)
                     line(key)
                     line(label(R.string.model_memory, 14))
+                    if (provider.requiresKey || savedModels.hasSavedKey(provider)) line(forgetKey)
                 }
                 section(R.string.model_identifier)
                 line(name)

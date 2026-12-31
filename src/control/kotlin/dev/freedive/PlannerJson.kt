@@ -127,15 +127,6 @@ internal fun fastEffort(model: String): String? = when (model.replace(Regex("""-
     else -> null
 }
 
-private fun geminiEffort(model: String): String? = when (model.removePrefix("models/")) {
-    "gemini-2.5-flash", "gemini-2.5-flash-lite" -> "none"
-    "gemini-3-flash", "gemini-3-flash-preview", "gemini-3.1-flash-lite",
-    "gemini-3.1-flash-lite-preview", "gemini-helium" -> "minimal"
-    "gemini-2.5-pro", "gemini-3-pro-preview", "gemini-3.1-pro-preview",
-    "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-neon" -> "low"
-    else -> null
-}
-
 internal fun plannerBody(
     model: String, goal: String, labels: List<String>, noThinking: Boolean = false,
     provider: ModelProvider = ModelProvider.CUSTOM, turn: AgentTurn? = null, effort: String? = null
@@ -157,8 +148,11 @@ internal fun plannerBody(
     val request = JSONObject()
         .put("model", model)
         .put("messages", messages)
-        .put("stream", turn != null)
     val tokens = outputBudget(turn)
+    if (provider == ModelProvider.GEMINI) {
+        return request.toString().toByteArray()
+    }
+    request.put("stream", turn != null)
     if (provider == ModelProvider.OPENAI) {
         request.put("max_completion_tokens", tokens)
         if (turn != null) {
@@ -168,9 +162,6 @@ internal fun plannerBody(
     } else {
         request.put("max_tokens", tokens)
         if (provider == ModelProvider.CUSTOM || provider.url.startsWith("http://")) request.put("temperature", 0)
-        if (turn != null && provider == ModelProvider.GEMINI) {
-            geminiEffort(model)?.let { request.put("reasoning_effort", it) }
-        }
         if (turn != null && provider == ModelProvider.DEEPSEEK &&
             model in setOf("deepseek-flash", "deepseek-v4-flash", "deepseek-v4-pro")) {
             request.put("thinking", JSONObject().put("type", "disabled"))

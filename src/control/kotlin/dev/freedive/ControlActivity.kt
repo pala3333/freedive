@@ -39,6 +39,7 @@ class ControlActivity : Activity() {
     private lateinit var review: Button
     private lateinit var stop: ImageButton
     private val worker = Executors.newSingleThreadExecutor()
+    private val savedModels by lazy { ModelConfigurationStore(this) }
     private var pending: (() -> Unit)? = null
     private var pendingLaunch: (() -> Unit)? = null
     private var listenWhenFocused = false
@@ -68,6 +69,11 @@ class ControlActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         applyPipTheme()
         super.onCreate(state)
+        if (ModelSession.current == null) {
+            savedModels.load()?.takeIf { it.config.isValid }?.let {
+                ModelSession.current = ModelSession(it.config, it.rates)
+            }
+        }
         if (showPipSetup()) return
         dark = pipDark
         preparePipWindow()
@@ -550,7 +556,8 @@ class ControlActivity : Activity() {
         val problem = result.problem()
         val cost = session.usage(this, result.usage)
         if (problem != null) {
-            status.text = getString(R.string.model_with_cost, getString(problem), cost)
+            val message = result.providerDiagnostic?.display() ?: getString(problem)
+            status.text = getString(R.string.model_with_cost, message, cost)
             return
         }
         val search = (action as? AgentAction.Search)?.request

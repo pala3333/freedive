@@ -308,11 +308,10 @@ class AgentStreamTest {
 
     @Test fun hostedSpeedSettingsRespectTheProviderAndModel() {
         assertEquals("low", body(ModelProvider.OPENAI, "gpt-6.3-astra").getString("reasoning_effort"))
-        for ((model, level) in listOf("models/gemini-2.5-flash" to "none", "gemini-2.5-pro" to "low",
-            "gemini-3-flash-preview" to "minimal", "gemini-helium" to "minimal", "gemini-4-neon" to "low")) {
-            assertEquals(level, body(ModelProvider.GEMINI, model).getString("reasoning_effort"))
+        for (model in listOf("models/gemini-2.5-flash", "gemini-2.5-pro", "gemini-3-flash-preview",
+            "gemini-helium", "gemini-4-neon")) {
+            assertFalse(body(ModelProvider.GEMINI, model).has("reasoning_effort"))
             assertFalse(body(ModelProvider.CUSTOM, model).has("reasoning_effort"))
-            assertFalse(body(ModelProvider.GEMINI, model, agent = false).has("reasoning_effort"))
         }
         assertFalse(body(ModelProvider.GEMINI, "gemini-future").has("reasoning_effort"))
         val flash = "deepseek-flash"
@@ -320,6 +319,19 @@ class AgentStreamTest {
         assertFalse(body(ModelProvider.DEEPSEEK, "another-model").has("thinking"))
         assertFalse(body(ModelProvider.DEEPSEEK, flash, agent = false).has("thinking"))
         assertFalse(body(ModelProvider.OPENROUTER, flash).has("thinking"))
+    }
+
+    @Test fun geminiChatUsesOnlyModelAndSystemUserMessages() {
+        val chatTurn = AgentTurn("18 ori 4", null, emptyList(), emptyList(), standalone = true, chatOnly = true)
+        val request = JSONObject(plannerBody("gemini-2.5-flash-lite",
+            chatTurn.goal, emptyList(), provider = ModelProvider.GEMINI, turn = chatTurn).decodeToString())
+        assertEquals(setOf("model", "messages"), request.keys().asSequence().toSet())
+        assertEquals("gemini-2.5-flash-lite", request.getString("model"))
+        val messages = request.getJSONArray("messages")
+        assertEquals(2, messages.length())
+        assertEquals(listOf("system", "user"), (0 until messages.length()).map {
+            messages.getJSONObject(it).getString("role")
+        })
     }
 
     @Test fun chatGptUsesOnlyTheFastestAdvertisedLevelForTheSelectedModel() {

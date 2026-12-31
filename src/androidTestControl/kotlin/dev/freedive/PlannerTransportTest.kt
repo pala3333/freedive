@@ -218,6 +218,24 @@ class PlannerTransportTest {
         }
     }
 
+    @Test fun serverErrorDetailsReachTheResultAndCredentialsAreRedacted() {
+        val result = exchange { socket, _ ->
+            val error = """{"error":{"code":"INVALID_ARGUMENT","message":"Unknown field: reasoning_effort"}}"""
+            socket.getOutputStream().write(
+                "HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n$error".toByteArray()
+            )
+        }
+        assertEquals(PlannerError.HTTP, result.error)
+        assertEquals(400, result.providerDiagnostic?.status)
+        assertEquals("Unknown field: reasoning_effort", result.providerDiagnostic?.message)
+
+        val secret = "synthetic-api-key"
+        val failure = providerFailure(400,
+            """{"error":{"message":"Rejected key $secret"}}""", account = false, credential = secret)
+        assertEquals("HTTP 400: Rejected key [redacted]", failure.diagnostic?.display())
+        assertFalse(failure.diagnostic?.display()?.contains(secret) == true)
+    }
+
     @Test fun rateLimitedCatalogReportsAProblemInsteadOfAnEmptySuccess() {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             server.soTimeout = 5000

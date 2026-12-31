@@ -11,7 +11,10 @@
     <string name="model_live_ready">保存后，在「设置 › 屏幕共享」中选择屏幕文字或截屏，再开启实时模式。</string>
     <string name="model_key">API 密钥（可选）</string>
     <string name="model_key_hint">粘贴 API 密钥</string>
-    <string name="model_memory">密钥仅保存在本次会话的内存中，只会发送到此服务器。</string>
+    <string name="model_memory">密钥和模型已在此手机上加密保存。只有密钥会发送到此服务器。</string>
+    <string name="model_forget_key">删除已保存的密钥</string>
+    <string name="model_forget_key_confirm">删除此手机上保存的 API 密钥？当前模型会话也将停止。</string>
+    <string name="model_save_failed">无法在手机上加密并保存此模型。</string>
     <string name="model_rates">费用估算（可选）</string>
     <string name="model_rate_hint">每百万词元的美元价格。请填写两项价格或全部留空。</string>
     <string name="model_in">输入</string>

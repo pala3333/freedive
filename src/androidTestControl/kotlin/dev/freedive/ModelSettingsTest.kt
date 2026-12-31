@@ -12,8 +12,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Assert.assertFalse
 
 class ModelSettingsTest {
+    @Test fun geminiDefaultsToFlashLite() {
+        assertEquals("gemini-2.5-flash-lite", defaultPlannerModel(ModelProvider.GEMINI))
+    }
+
+    @Test fun selectedApiModelIsEncryptedAndSavedKeyCanBeRemoved() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ModelConfigurationStore(context)
+        store.clear()
+        try {
+            val config = PlannerConfig(ModelProvider.GEMINI.url, "gemini-2.5-flash-lite",
+                "synthetic-api-key", provider = ModelProvider.GEMINI)
+            store.save(config, TokenRates.parse("0.1", "0.2"))
+            val ciphertext = context.getSharedPreferences("saved_model", 0).getString("configuration", "")
+            assertFalse(ciphertext.orEmpty().contains("synthetic-api-key"))
+            assertFalse(ciphertext.orEmpty().contains("gemini-2.5-flash-lite"))
+            val saved = requireNotNull(store.load())
+            assertEquals(config.model, saved.config.model)
+            assertEquals(config.token, saved.config.token)
+
+            store.clearSavedKey(ModelProvider.GEMINI)
+            val withoutKey = requireNotNull(store.load())
+            assertEquals(config.model, withoutKey.config.model)
+            assertTrue(withoutKey.config.token.isEmpty())
+            assertFalse(store.hasSavedKey(ModelProvider.GEMINI))
+        } finally {
+            store.clear()
+        }
+    }
+
     private fun withSettings(block: (Activity) -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val before = ModelSession.current
